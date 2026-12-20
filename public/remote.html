@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#0f0f10" />
+<title>Remote Laptop — Jambrong</title>
+<link rel="icon" href="/icon.png" />
+<style>
+    :root {
+        --bg-chrome: #0f0f10;
+        --bg-base: #141415;
+        --bg-surface: #19191b;
+        --bg-raised: #232325;
+        --hairline: rgba(237, 237, 237, 0.08);
+        --hairline-strong: rgba(237, 237, 237, 0.14);
+        --text-main: #ededed;
+        --text-secondary: #a1a1a6;
+        --text-muted: #85858b;
+        --emerald: #4cc38a;
+        --amber: #e5a93b;
+        --red: #e5484d;
+        --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+        --safe-top: env(safe-area-inset-top, 0px);
+        --safe-bottom: env(safe-area-inset-bottom, 0px);
+        --safe-left: env(safe-area-inset-left, 0px);
+        --safe-right: env(safe-area-inset-right, 0px);
+        /* tinggi viewport dinamis (di-update JS via visualViewport biar keyboard iOS nggak nutup toolbar) */
+        --app-h: 100vh;
+        --app-top: 0px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+        height: 100%;
+        background: var(--bg-base);
+        color: var(--text-main);
+        font-family: var(--font-sans);
+        overscroll-behavior: none;
+        overflow: hidden;
+    }
+
+    /* ---------- LOCK SCREEN ---------- */
+    #lock {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: var(--bg-base);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        padding: 32px;
+    }
+    #lock.hidden { display: none; }
+    .lock-title { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+    .lock-sub { font-size: 12.5px; color: var(--text-muted); text-align: center; line-height: 1.5; max-width: 260px; }
+    .pin-dots { display: flex; gap: 12px; }
+    .pin-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bg-raised); border: 1px solid var(--hairline-strong); transition: all .16s ease; }
+    .pin-dot.filled { background: var(--text-main); border-color: var(--text-main); transform: scale(1.12); }
+    .pin-pad { display: grid; grid-template-columns: repeat(3, 64px); gap: 10px; }
+    .pin-key {
+        height: 60px; border-radius: 12px; border: 1px solid var(--hairline);
+        background: var(--bg-surface); color: var(--text-main);
+        font-size: 19px; font-weight: 500; font-family: var(--font-sans);
+        cursor: pointer; transition: background .12s ease;
+    }
+    .pin-key:active { background: var(--bg-raised); }
+    .pin-key.ghost { background: transparent; border-color: transparent; color: var(--text-muted); font-size: 13px; }
+
+    /* ---------- APP ---------- */
+    #app {
+        position: fixed; left: 0; right: 0;
+        top: var(--app-top);
+        height: var(--app-h);
+        display: flex; flex-direction: column;
+    }
+
+    header {
+        display: flex; align-items: center; gap: 10px;
+        padding: calc(8px + var(--safe-top)) calc(12px + var(--safe-right)) 8px calc(12px + var(--safe-left));
+        background: var(--bg-chrome);
+        border-bottom: 1px solid var(--hairline);
+        flex: 0 0 auto;
+        flex-wrap: nowrap;
+        min-width: 0;
+        z-index: 10;
+    }
+    .brand { font-size: 13px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); flex: 0 0 auto; }
+    .dot.live { background: var(--emerald); box-shadow: 0 0 0 3px rgba(76, 195, 138, 0.14); }
+    .dot.err { background: var(--red); }
+    .status { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .spacer { flex: 1; }
+    .hbtn {
+        height: 30px; padding: 0 11px; border-radius: 8px;
+        border: 1px solid var(--hairline); background: var(--bg-surface);
+        color: var(--text-secondary); font-size: 11.5px; font-family: var(--font-sans);
+        cursor: pointer; white-space: nowrap;
+    }
+    .hbtn:active { background: var(--bg-raised); }
+    .hbtn.on { color: var(--text-main); border-color: var(--hairline-strong); background: var(--bg-raised); }
+
+    #stage {
+        flex: 1 1 auto; position: relative; overflow: hidden;
+        background: #0a0a0b; display: flex; align-items: center; justify-content: center;
+        touch-action: none;
+    }
+    #screen {
+        display: block; touch-action: none;
+        image-rendering: -webkit-optimize-contrast;
+        outline: none;
+        will-change: transform;
+        transform-origin: 0 0;
+        backface-visibility: hidden;
+    }
+    #placeholder {
+        position: absolute; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 10px;
+        color: var(--text-muted); font-size: 12.5px; text-align: center; padding: 24px;
+    }
+    #placeholder.hidden { display: none; }
+    .spinner {
+        width: 22px; height: 22px; border-radius: 50%;
+        border: 2px solid var(--bg-raised); border-top-color: var(--text-secondary);
+        animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ---------- TOOLBAR ---------- */
+    #toolbar {
+        flex: 0 0 auto;
+        background: var(--bg-chrome);
+        border-top: 1px solid var(--hairline);
+        padding: 8px calc(10px + var(--safe-right)) calc(8px + var(--safe-bottom)) calc(10px + var(--safe-left));
+        display: flex; flex-direction: column; gap: 8px;
+    }
+    #toolbar.collapsed .row-keys { display: none; }
+    .row-keys { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+    .row-keys::-webkit-scrollbar { display: none; }
+    .kbtn {
+        flex: 0 0 auto; height: 34px; min-width: 38px; padding: 0 10px;
+        border-radius: 8px; border: 1px solid var(--hairline);
+        background: var(--bg-surface); color: var(--text-secondary);
+        font-size: 11.5px; font-family: var(--font-sans); cursor: pointer;
+    }
+    .kbtn:active { background: var(--bg-raised); color: var(--text-main); }
+    .kbtn.mono { font-family: var(--font-mono); letter-spacing: -0.02em; }
+
+    .row-input { display: flex; gap: 6px; align-items: center; }
+    #typeField {
+        flex: 1; height: 36px; border-radius: 8px; padding: 0 11px;
+        border: 1px solid var(--hairline); background: var(--bg-surface);
+        color: var(--text-main); font-size: 13px; font-family: var(--font-sans);
+        outline: none;
+    }
+    #typeField:focus { border-color: var(--hairline-strong); }
+    #typeField::placeholder { color: var(--text-muted); }
+
+    /* ---------- SETTINGS SHEET ---------- */
+    #sheet {
+        position: fixed; inset: 0; z-index: 40; display: none;
+        background: rgba(0, 0, 0, 0.5);
+        align-items: flex-end;
+    }
+    #sheet.open { display: flex; }
+    .sheet-card {
+        width: 100%; background: var(--bg-surface);
+        border-top-left-radius: 16px; border-top-right-radius: 16px;
+        border-top: 1px solid var(--hairline);
+        padding: 16px calc(16px + var(--safe-right)) calc(20px + var(--safe-bottom)) calc(16px + var(--safe-left));
+        display: flex; flex-direction: column; gap: 16px;
+        max-height: 88%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+        padding-bottom: calc(20px + var(--safe-bottom));
+    }
+    .sheet-head { display: flex; align-items: center; }
+    .sheet-title { font-size: 13px; font-weight: 600; }
+    .field { display: flex; flex-direction: column; gap: 7px; }
+    .field label { font-size: 11.5px; color: var(--text-secondary); display: flex; justify-content: space-between; }
+    .field label b { color: var(--text-main); font-weight: 500; font-variant-numeric: tabular-nums; }
+    input[type="range"] {
+        -webkit-appearance: none; appearance: none; width: 100%; height: 3px;
+        border-radius: 2px; background: var(--bg-raised); outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%;
+        background: var(--text-main); cursor: pointer; border: none;
+    }
+    .note { font-size: 11px; color: var(--text-muted); line-height: 1.55; }
+
+    /* ---------- LIVE COMMAND PANEL ---------- */
+    #commandPanel { display:flex; gap:8px; padding:8px max(10px, var(--safe-left)); background:var(--bg-chrome); border-top:1px solid var(--hairline); }
+    #remotePrompt { flex:1; min-width:0; height:38px; border:1px solid var(--hairline-strong); border-radius:10px; background:var(--bg-surface); color:var(--text-main); padding:0 11px; font-size:15px; }
+    #remoteSend, #remoteVoice { height:38px; border:1px solid var(--hairline-strong); border-radius:10px; background:var(--bg-raised); color:var(--text-main); padding:0 12px; font-size:12px; }
+    #remoteVoice.live { background:var(--red); border-color:var(--red); }
+    #remoteLog { display:none; max-height:72px; overflow:auto; padding:6px 10px; color:var(--text-secondary); font-size:11px; background:var(--bg-base); }
+
+    /* ================= RESPONSIVE HARDENING ================= */
+    #stage { min-height: 0; }
+    #toolbar, .row-keys { min-height: 0; }
+
+    /* --- HP kecil (iPhone SE / 320–430px) --- */
+    @media (max-width: 430px) {
+        header { gap: 7px; }
+        .brand { font-size: 12.5px; max-width: 36vw; }
+        .status { font-size: 10.5px; max-width: 32vw; }
+        .hbtn { height: 30px; padding: 0 9px; font-size: 11px; }
+
+        #toolbar { gap: 6px; }
+        .row-input { flex-wrap: wrap; gap: 6px; }
+        #typeField { flex: 1 1 100%; height: 40px; font-size: 16px; } /* 16px biar iOS nggak auto-zoom */
+        .row-input .kbtn { flex: 1 1 calc(20% - 6px); min-width: 0; height: 40px; padding: 0 4px; }
+        .row-keys .kbtn { height: 38px; }
+
+        .pin-pad { width: min(300px, 82vw); grid-template-columns: repeat(3, 1fr); }
+        .pin-key { height: 54px; font-size: 18px; }
+        #lock { gap: 18px; padding: 22px 18px; }
+        .lock-sub { max-width: 300px; }
+    }
+
+    /* --- HP sangat sempit --- */
+    @media (max-width: 350px) {
+        .brand { display: none; }
+        .status { max-width: 42vw; font-size: 10px; }
+        .hbtn { padding: 0 8px; font-size: 10.5px; }
+    }
+
+    /* --- Landscape / layar pendek: hemat tinggi --- */
+    @media (max-height: 520px) {
+        header { padding-top: calc(4px + var(--safe-top)); padding-bottom: 4px; gap: 6px; }
+        .hbtn { height: 26px; font-size: 10.5px; padding: 0 8px; }
+        .status { font-size: 10px; }
+        #toolbar { padding-top: 5px; gap: 5px; }
+        .row-keys .kbtn, .row-input .kbtn { height: 30px; }
+        #typeField { height: 32px; font-size: 13px; }
+        .pin-pad { width: min(260px, 70vw); grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .pin-key { height: 42px; font-size: 16px; }
+        #lock { gap: 10px; padding: 12px 18px; }
+        .lock-title { font-size: 13.5px; }
+        .lock-sub { font-size: 11px; max-width: 320px; }
+        .sheet-card { gap: 11px; padding-top: 10px; max-height: 94%; }
+    }
+
+    /* --- Tablet (jari, layar lebar): touch target lebih besar --- */
+    @media (min-width: 431px) and (max-width: 1024px) and (min-height: 521px) {
+        .row-input .kbtn { height: 40px; }
+        .row-keys .kbtn { height: 40px; }
+        #typeField { height: 40px; font-size: 15px; }
+        .hbtn { height: 34px; font-size: 12px; }
+    }
+
+    /* --- Tablet / desktop --- */
+    @media (min-width: 900px) {
+        .row-keys, .row-input { width: 100%; max-width: 900px; margin: 0 auto; }
+        .kbtn { height: 36px; }
+        .hbtn { height: 34px; font-size: 12.5px; }
+        .sheet-card { max-width: 520px; margin: 0 auto; }
+        #lock { gap: 26px; }
+    }
+</style>
+</head>
+<body>
+
+<!-- LOCK -->
+<div id="lock">
+    <div class="lock-title">Remote Laptop</div>
+    <div class="lock-sub">Masukkan PIN Jambrong untuk membuka kontrol layar laptop.</div>
+    <div class="pin-dots" id="pinDots"></div>
+    <div class="pin-pad" id="pinPad"></div>
+    <div class="lock-sub" id="lockMsg" style="min-height:14px;"></div>
+</div>
+
+<!-- APP -->
+<div id="app" style="display:none;">
+    <header>
+        <span class="dot" id="connDot"></span>
+        <span class="brand" id="brand">Remote</span>
+        <span class="status" id="stat"></span>
+        <span class="spacer"></span>
+        <button class="hbtn" id="btnFill" type="button" title="Mode tampilan layar">Auto</button>
+        <button class="hbtn" id="btnSettings" type="button">Setelan</button>
+        <button class="hbtn" id="btnKeys" type="button">Keys</button>
+        <a class="hbtn" href="/" style="display:flex;align-items:center;text-decoration:none;">PWA</a>
+    </header>
+
+    <div id="stage">
+        <canvas id="screen"></canvas>
+        <div id="placeholder">
+            <div class="spinner"></div>
+            <div id="phText">Menghubungkan ke laptop...</div>
+        </div>
+    </div>
+
+    <div id="remoteLog"></div>
+    <div id="commandPanel">
+        <button id="remoteVoice" type="button">🎙️ Voice</button>
+        <input id="remotePrompt" type="text" placeholder="Kasih arahan ke Jambrong..." autocomplete="off" />
+        <button id="remoteSend" type="button">Kirim</button>
+    </div>
+    <div id="toolbar">
+        <div class="row-keys" id="keyRow"></div>
+        <div class="row-input">
+            <input id="typeField" type="text" placeholder="Ketik teks lalu Enter..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+            <button class="kbtn" id="btnEnter" type="button">Enter</button>
+            <button class="kbtn" id="btnBack" type="button">⌫</button>
+            <button class="kbtn" id="btnUp" type="button" title="Scroll ke atas">▲</button>
+            <button class="kbtn" id="btnDown" type="button" title="Scroll ke bawah">▼</button>
+            <button class="kbtn" id="btnZoom" type="button" title="Reset zoom">Zoom</button>
+            <button class="kbtn" id="btnDbl" type="button" title="Klik kiri dua kali di posisi kursor">2×</button>
+            <button class="kbtn" id="btnRight" type="button" title="Klik kanan di posisi kursor">R</button>
+        </div>
+    </div>
+</div>
+
+<!-- SETTINGS -->
+<div id="sheet">
+    <div class="sheet-card">
+        <div class="sheet-head">
+            <span class="sheet-title">Kualitas Stream</span>
+            <span class="spacer"></span>
+            <button class="hbtn" id="sheetClose" type="button">Tutup</button>
+        </div>
+
+        <div class="field">
+            <label>Frame rate <b id="vFps">8 fps</b></label>
+            <input type="range" id="rFps" min="1" max="15" step="1" value="8" />
+        </div>
+        <div class="field">
+            <label>Kualitas gambar <b id="vQ">55</b></label>
+            <input type="range" id="rQ" min="25" max="85" step="5" value="55" />
+        </div>
+        <div class="field">
+            <label>Resolusi <b id="vScale">60%</b></label>
+            <input type="range" id="rScale" min="30" max="100" step="10" value="60" />
+        </div>
+        <div class="field">
+            <label>Monitor <b id="vMon">1</b></label>
+            <input type="range" id="rMon" min="1" max="2" step="1" value="1" />
+        </div>
+
+        <div class="note">
+            Turunkan FPS/resolusi kalau jaringan lambat. Mode sentuh: tap = klik kiri,
+            tahan 1 detik = klik kanan, geser = gerak kursor, dua jari = zoom + geser layar,
+            double tap = klik kiri dua kali (double click). Tombol 2× = double klik, R = klik kanan.
+        </div>
+        <button class="hbtn" id="btnAutoHD" type="button">Auto HD saat zoom: ON</button>
+        <button class="hbtn" id="btnReconnect" type="button">Restart agent remote</button>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+
+    var TOKEN_KEY = 'jambrong_auth_token';
+    var authToken = localStorage.getItem(TOKEN_KEY) || '';
+    var cfg = { fps: 8, quality: 55, scale: 0.6, monitor: 1 };
+
+    var lock = document.getElementById('lock');
+    var app = document.getElementById('app');
+    var pinDots = document.getElementById('pinDots');
+    var pinPad = document.getElementById('pinPad');
+    var lockMsg = document.getElementById('lockMsg');
+    var connDot = document.getElementById('connDot');
+    var stat = document.getElementById('stat');
+    var canvas = document.getElementById('screen');
+    var ctx = canvas.getContext('2d', { alpha: false });
+    var stage = document.getElementById('stage');
+    var placeholder = document.getElementById('placeholder');
+    var phText = document.getElementById('phText');
+    var remotePrompt = document.getElementById('remotePrompt');
+    var remoteSend = document.getElementById('remoteSend');
+    var remoteVoice = document.getElementById('remoteVoice');
+    var remoteLog = document.getElementById('remoteLog');
+
+    function logRemote(text, who) {
+        remoteLog.style.display = 'block';
+        remoteLog.textContent = (who ? who + ': ' : '') + text;
+    }
+
+    async function sendRemoteCommand() {
+        var prompt = remotePrompt.value.trim();
+        if (!prompt) return;
+        remotePrompt.value = '';
+        logRemote(prompt, 'Capt');
+        remoteSend.disabled = true;
+        try {
+            var r = await fetch('/api/jambrong/command', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'x-jambrong-token': authToken },
+                body: JSON.stringify({ prompt: prompt })
+            });
+            var data = await r.json();
+            logRemote((data && (data.reply || data.message || data.error)) || 'Perintah diterima.', 'Jambrong');
+        } catch (e) { logRemote('Gagal mengirim arahan: ' + e.message, 'System'); }
+        remoteSend.disabled = false;
+    }
+    remoteSend.onclick = sendRemoteCommand;
+    remotePrompt.onkeydown = function (e) { if (e.key === 'Enter') sendRemoteCommand(); };
+
+    var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    var recognition = SpeechRecognition ? new SpeechRecognition() : null;
+    if (recognition) {
+        recognition.lang = 'id-ID'; recognition.continuous = false; recognition.interimResults = false;
+        recognition.onstart = function () { remoteVoice.classList.add('live'); remoteVoice.textContent = '⏹️ Dengar...'; };
+        recognition.onend = function () { remoteVoice.classList.remove('live'); remoteVoice.textContent = '🎙️ Voice'; };
+        recognition.onresult = function (e) { remotePrompt.value = e.results[0][0].transcript; sendRemoteCommand(); };
+        recognition.onerror = function (e) { logRemote('Voice gagal: ' + e.error, 'System'); };
+        remoteVoice.onclick = function () { try { recognition.start(); } catch (e) {} };
+    } else {
+        remoteVoice.disabled = true; remoteVoice.title = 'Browser tidak mendukung voice input';
+    }
+
+    /* ---------------- LOCK SCREEN ---------------- */
+    var pin = '';
+    for (var i = 0; i < 6; i++) {
+        var d = document.createElement('div');
+        d.className = 'pin-dot';
+        pinDots.appendChild(d);
+    }
+
+    function renderPin() {
+        var dots = pinDots.children;
+        for (var i = 0; i < dots.length; i++) {
+            dots[i].classList.toggle('filled', i < pin.length);
+        }
+    }
+
+    ['1','2','3','4','5','6','7','8','9','','0','⌫'].forEach(function (k) {
+        var b = document.createElement('button');
+        b.className = 'pin-key' + (k === '' ? ' ghost' : '');
+        b.type = 'button';
+        b.textContent = k;
+        if (k === '') { b.disabled = true; }
+        b.onclick = function () {
+            if (k === '⌫') { pin = pin.slice(0, -1); renderPin(); return; }
+            if (!k) return;
+            if (pin.length >= 6) return;
+            pin += k;
+            renderPin();
+            if (pin.length === 6) verify(pin);
+        };
+        pinPad.appendChild(b);
+    });
+
+    function verify(value) {
+        lockMsg.textContent = 'Memverifikasi...';
+        fetch('/api/auth/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin: value })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+            if (data && data.ok && data.token) {
+                authToken = data.token;
+                localStorage.setItem(TOKEN_KEY, authToken);
+                unlock();
+            } else {
+                pin = '';
+                renderPin();
+                lockMsg.textContent = (data && data.error) || 'PIN salah.';
+                if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+            }
+        }).catch(function () {
+            pin = '';
+            renderPin();
+            lockMsg.textContent = 'Gagal menghubungi server.';
+        });
+    }
+
+    function unlock() {
+        lock.classList.add('hidden');
+        app.style.display = 'flex';
+        connect();
+    }
+
+    /* ---------------- WEBSOCKET ---------------- */
+    var ws = null;
+    var retry = 0;
+    var retryTimer = null;
+    var fpsCount = 0;
+    var lastFpsAt = performance.now();
+    var latestBitmap = null;
+    var drawing = false;
+
+    function wsUrl() {
+        var proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var q = 'token=' + encodeURIComponent(authToken) +
+            '&fps=' + cfg.fps + '&quality=' + cfg.quality +
+            '&scale=' + cfg.scale + '&monitor=' + cfg.monitor;
+        return proto + '//' + location.host + '/ws-remote?' + q;
+    }
+
+    function setConn(state, text) {
+        connDot.className = 'dot' + (state === 'live' ? ' live' : state === 'err' ? ' err' : '');
+        if (text !== undefined) stat.textContent = text;
+    }
+
+    function connect() {
+        if (!authToken) return;
+        if (ws) { try { ws.close(); } catch (e) {} ws = null; }
+        clearTimeout(retryTimer);
+        setConn('', 'menghubungkan...');
+        placeholder.classList.remove('hidden');
+        phText.textContent = 'Menghubungkan ke laptop...';
+
+        ws = new WebSocket(wsUrl());
+        ws.binaryType = 'blob';
+
+        ws.onopen = function () {
+            retry = 0;
+            setConn('live', 'terhubung');
+            send({ cmd: 'config', fps: cfg.fps, quality: cfg.quality, scale: cfg.scale, monitor: cfg.monitor });
+        };
+
+        ws.onmessage = function (ev) {
+            if (typeof ev.data === 'string') {
+                var msg;
+                try { msg = JSON.parse(ev.data); } catch (e) { return; }
+                if (msg.type === 'remote_meta') {
+                    applyMeta(msg);
+                } else if (msg.type === 'remote_log' && msg.level === 'error') {
+                    console.warn('[remote]', msg.message);
+                    phText.textContent = msg.message;
+                }
+                return;
+            }
+            handleFrame(ev.data);
+        };
+
+        ws.onclose = function () {
+            setConn('err', 'terputus');
+            placeholder.classList.remove('hidden');
+            phText.textContent = 'Koneksi terputus. Mencoba lagi...';
+            retry++;
+            retryTimer = setTimeout(connect, Math.min(8000, 600 * retry));
+        };
+
+        ws.onerror = function () { setConn('err', 'error'); };
+    }
+
+    function send(obj) {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj));
+    }
+
+    function applyMeta(meta) {
+        if (meta.screen) {
+            var ar = meta.screen.width / meta.screen.height;
+            canvas.dataset.ar = ar;
+            layoutCanvas();
+        }
+        if (meta.monitors !== undefined) {
+            var rMon = document.getElementById('rMon');
+            rMon.max = Math.max(1, meta.monitors || 1);
+        }
+    }
+
+    function handleFrame(blob) {
+        if (drawing) return; // skip kalau frame sebelumnya belum selesai digambar
+        drawing = true;
+        createImageBitmap(blob).then(function (bmp) {
+            if (latestBitmap) latestBitmap.close();
+            latestBitmap = bmp;
+            draw();
+            fpsCount++;
+        }).catch(function () {}).then(function () { drawing = false; });
+
+        var now = performance.now();
+        if (now - lastFpsAt >= 1000) {
+            var fps = Math.round(fpsCount * 1000 / (now - lastFpsAt));
+            fpsCount = 0;
+            lastFpsAt = now;
+            setConn('live', fps + ' fps · ' + (latestBitmap ? latestBitmap.width + '×' + latestBitmap.height : ''));
+        }
+    }
+
+    function draw() {
+        if (!latestBitmap) return;
+        if (canvas.width !== latestBitmap.width || canvas.height !== latestBitmap.height) {
+            canvas.width = latestBitmap.width;
+            canvas.height = latestBitmap.height;
+            layoutCanvas();
+        }
+        ctx.drawImage(latestBitmap, 0, 0);
+        placeholder.classList.add('hidden');
+    }
+
+    /* ---------------- VIEW (zoom & pan) ---------------- */
+    // view  = target state (langsung ikut jari, presisi)
+    // shown = state yang digambar di layar (di-ease tiap frame biar halus, nggak patah-patah)
+    var view = { scale: 1, x: 0, y: 0 };
+    var shown = { scale: 1, x: 0, y: 0 };
+    var baseW = 0, baseH = 0;
+    var rafId = 0;
+    var interacting = false;
+    var MIN_SCALE = 1, MAX_SCALE = 5;
+
+    function stageBox() { return stage.getBoundingClientRect(); }
+
+    function clampView() {
+        var box = stageBox();
+        var w = baseW * view.scale;
+        var h = baseH * view.scale;
+        if (w <= box.width) view.x = (box.width - w) / 2;
+        else view.x = Math.min(0, Math.max(box.width - w, view.x));
+        if (h <= box.height) view.y = (box.height - h) / 2;
+        else view.y = Math.min(0, Math.max(box.height - h, view.y));
+    }
+
+    function updateZoomLabel() {
+        var btn = document.getElementById('btnZoom');
+        if (!btn) return;
+        btn.textContent = view.scale > 1.02 ? Math.round(view.scale * 100) + '%' : 'Zoom';
+    }
+
+    function paint() {
+        rafId = 0;
+        // makin cepat waktu jari masih nempel, lebih lembut waktu dilepas
+        var k = interacting ? 0.55 : 0.22;
+        var settled = true;
+
+        var dx = view.x - shown.x;
+        if (Math.abs(dx) < 0.3) shown.x = view.x;
+        else { shown.x += dx * k; settled = false; }
+
+        var dy = view.y - shown.y;
+        if (Math.abs(dy) < 0.3) shown.y = view.y;
+        else { shown.y += dy * k; settled = false; }
+
+        var ds = view.scale - shown.scale;
+        if (Math.abs(ds) < 0.0015) shown.scale = view.scale;
+        else { shown.scale += ds * k; settled = false; }
+
+        canvas.style.transform =
+            'translate3d(' + shown.x.toFixed(2) + 'px,' + shown.y.toFixed(2) + 'px,0) scale(' + shown.scale.toFixed(4) + ')';
+
+        if (!settled) rafId = requestAnimationFrame(paint);
+        else updateZoomLabel();
+    }
+
+    function applyView() {
+        if (!rafId) rafId = requestAnimationFrame(paint);
+    }
+
+    // Zoom mengunci satu titik (focal zoom): titik yang ada di bawah jari tetap di tempat.
+    function zoomTo(targetScale, clientX, clientY) {
+        var box = stageBox();
+        var px = clientX - box.left, py = clientY - box.top;
+        var s0 = view.scale;
+        var s1 = Math.max(MIN_SCALE, Math.min(MAX_SCALE, targetScale));
+        var cx = (px - view.x) / s0;
+        var cy = (py - view.y) / s0;
+        view.scale = s1;
+        view.x = px - cx * s1;
+        view.y = py - cy * s1;
+        clampView();
+        applyView();
+        scheduleHd();
+    }
+
+    function resetView() {
+        var box = stageBox();
+        view.scale = 1;
+        // mode fill: canvas lebih besar dari stage -> posisikan di tengah biar bisa digeser dua arah
+        view.x = (box.width - baseW) / 2;
+        view.y = (box.height - baseH) / 2;
+        clampView();
+        applyView();
+        scheduleHd();
+    }
+
+    /* ---------------- MODE TAMPILAN: FIT (letterbox) / FILL (cover) ---------------- */
+    // auto  = portrait -> fit, landscape (HP diputer) -> fill (layar laptop melebar penuh)
+    // fit   = selalu utuh, ada bar hitam
+    // fill  = selalu penuh, sisi lebih dipotong (bisa digeser 2 jari)
+    var fitMode = localStorage.getItem('jambrong_remote_fitmode') || 'auto';
+    function isLandscape() {
+        var box = stageBox();
+        return box.width > box.height;
+    }
+    function useFill() {
+        if (fitMode === 'fill') return true;
+        if (fitMode === 'fit') return false;
+        return isLandscape();
+    }
+    function updateFillBtn() {
+        var b = document.getElementById('btnFill');
+        if (!b) return;
+        var eff = useFill();
+        b.textContent = fitMode === 'auto' ? (eff ? 'Auto · Fill' : 'Auto · Fit')
+            : (fitMode === 'fill' ? 'Fill' : 'Fit');
+        b.classList.toggle('on', eff);
+    }
+
+    function layoutCanvas() {
+        if (!canvas.width) return;
+        var box = stageBox();
+        var oldW = baseW, oldH = baseH;
+        var ar = canvas.width / canvas.height;
+        var w = box.width;
+        var h = w / ar;
+        if (h > box.height) { h = box.height; w = h * ar; }
+        if (useFill()) {
+            // cover: isi penuh kotak stage, sisi yang berlebih dipotong (bisa di-pan)
+            w = box.width;
+            h = w / ar;
+            if (h < box.height) { h = box.height; w = h * ar; }
+        }
+        baseW = Math.floor(w);
+        baseH = Math.floor(h);
+        canvas.style.width = baseW + 'px';
+        canvas.style.height = baseH + 'px';
+        canvas.style.position = 'absolute';
+        canvas.style.transformOrigin = '0 0';
+
+        // kalau resolusi stream berubah (auto HD saat zoom), titik tengah layar dijaga tetap
+        if (oldW && oldH && (oldW !== baseW || oldH !== baseH) && view.scale > 1.02) {
+            var rx = baseW / oldW, ry = baseH / oldH;
+            var ccx = (box.width / 2 - view.x) / view.scale;
+            var ccy = (box.height / 2 - view.y) / view.scale;
+            view.x = box.width / 2 - ccx * rx * view.scale;
+            view.y = box.height / 2 - ccy * ry * view.scale;
+        }
+        clampView();
+        applyView();
+        updateFillBtn();
+    }
+
+    /* ---------------- AUTO HD SAAT ZOOM ---------------- */
+    var autoHD = localStorage.getItem('jambrong_remote_autohd') !== '0';
+    var hdOn = false, hdPrevScale = cfg.scale, hdTimer = null;
+
+    function scheduleHd() {
+        clearTimeout(hdTimer);
+        hdTimer = setTimeout(applyHd, 420);
+    }
+
+    function applyHd() {
+        if (!autoHD) return;
+        if (!ws || ws.readyState !== 1) return;
+        if (!hdOn && view.scale >= 1.7 && cfg.scale < 0.85) {
+            hdOn = true;
+            hdPrevScale = cfg.scale;
+            send({ cmd: 'config', fps: cfg.fps, quality: cfg.quality, scale: 1, monitor: cfg.monitor });
+        } else if (hdOn && view.scale <= 1.15) {
+            hdOn = false;
+            send({ cmd: 'config', fps: cfg.fps, quality: cfg.quality, scale: hdPrevScale, monitor: cfg.monitor });
+        }
+    }
+
+    /* ---------------- FIT VIEWPORT DINAMIS (responsive) ---------------- */
+    // iOS Safari: keyboard & address bar bikin 100vh menipu -> pakai visualViewport
+    var vv = window.visualViewport || null;
+    function fitViewport() {
+        var h = vv ? vv.height : window.innerHeight;
+        var top = vv ? vv.offsetTop : 0;
+        var root = document.documentElement;
+        root.style.setProperty('--app-h', Math.round(h) + 'px');
+        root.style.setProperty('--app-top', Math.round(Math.max(0, top)) + 'px');
+        layoutCanvas();
+    }
+    function fitViewportSoon() {
+        setTimeout(fitViewport, 60);
+        setTimeout(fitViewport, 300);
+    }
+    if (vv) {
+        vv.addEventListener('resize', fitViewport);
+        vv.addEventListener('scroll', fitViewport);
+    }
+    window.addEventListener('resize', fitViewport);
+    // Rotate HP: iOS PWA sering telat / nggak ngirim event resize -> paksa re-layout + reset zoom
+    function onRotate() {
+        [60, 180, 400, 700].forEach(function (t) {
+            setTimeout(function () { fitViewport(); resetView(); }, t);
+        });
+    }
+    window.addEventListener('orientationchange', onRotate);
+    if (window.screen && screen.orientation && screen.orientation.addEventListener) {
+        screen.orientation.addEventListener('change', onRotate);
+    }
+    if (window.matchMedia) {
+        var mqL = window.matchMedia('(orientation: landscape)');
+        if (mqL.addEventListener) mqL.addEventListener('change', onRotate);
+        else if (mqL.addListener) mqL.addListener(onRotate);
+    }
+    // ResizeObserver: paling andal, kepicu tiap kotak #stage berubah ukuran
+    if (window.ResizeObserver) {
+        new ResizeObserver(function () { layoutCanvas(); }).observe(stage);
+    }
+    // Fallback polling ringan kalau semua event di atas nggak jalan (iOS standalone quirk)
+    var lastBoxW = 0, lastBoxH = 0, lastViewportW = 0, lastViewportH = 0;
+    setInterval(function () {
+        var b = stageBox();
+        var vw = Math.round(vv ? vv.width : window.innerWidth);
+        var vh = Math.round(vv ? vv.height : window.innerHeight);
+        if (!b.width || !b.height) return;
+        var boxChanged = Math.abs(b.width - lastBoxW) > 1 || Math.abs(b.height - lastBoxH) > 1;
+        var viewportChanged = Math.abs(vw - lastViewportW) > 1 || Math.abs(vh - lastViewportH) > 1;
+        if (boxChanged || viewportChanged) {
+            lastBoxW = b.width; lastBoxH = b.height;
+            lastViewportW = vw; lastViewportH = vh;
+            fitViewport();
+            // iOS standalone kadang tidak mengirim event rotate: reset transform
+            // setelah ukuran baru benar-benar terbaca agar canvas tidak nyangkut/geser.
+            if (viewportChanged) resetView();
+            else layoutCanvas();
+        }
+    }, 250);
+    if (document.readyState === 'complete') fitViewport();
+    else window.addEventListener('load', fitViewport);
+
+    /* ---------------- INPUT (pointer) ---------------- */
+    function norm(ev) {
+        var r = canvas.getBoundingClientRect();
+        var x = (ev.clientX - r.left) / r.width;
+        var y = (ev.clientY - r.top) / r.height;
+        return { x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)) };
+    }
+
+    var pointer = { id: null, startX: 0, startY: 0, lastX: 0, lastY: 0, downAt: 0, moved: 0, lastMoveSent: 0 };
+    var longPressTimer = null;
+    var lastTap = { t: 0, x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', function (ev) {
+        if (pointer.id !== null) return;
+        ev.preventDefault();
+        canvas.setPointerCapture(ev.pointerId);
+        var p = norm(ev);
+        pointer.id = ev.pointerId;
+        pointer.startX = p.x; pointer.startY = p.y;
+        pointer.lastX = p.x; pointer.lastY = p.y;
+        pointer.downAt = Date.now();
+        pointer.moved = 0;
+        pointer.lastMoveSent = 0;
+
+        clearTimeout(longPressTimer);
+        longPressTimer = setTimeout(function () {
+            if (pointer.moved < 0.012) {
+                send({ cmd: 'click', button: 'right', x: p.x, y: p.y });
+                if (navigator.vibrate) navigator.vibrate(35);
+                pointer.id = null;
+            }
+        }, 620);
+    }, { passive: false });
+
+    canvas.addEventListener('pointermove', function (ev) {
+        if (pointer.id !== ev.pointerId) return;
+        ev.preventDefault();
+        var p = norm(ev);
+        var dx = p.x - pointer.startX;
+        var dy = p.y - pointer.startY;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > pointer.moved) pointer.moved = dist;
+        if (dist > 0.008) clearTimeout(longPressTimer);
+
+        pointer.lastX = p.x; pointer.lastY = p.y;
+        rememberCursor(p);
+
+        // throttle gerak kursor ~25/detik
+        var now = Date.now();
+        if (now - pointer.lastMoveSent >= 40) {
+            pointer.lastMoveSent = now;
+            send({ cmd: 'move', x: p.x, y: p.y });
+        }
+    }, { passive: false });
+
+    canvas.addEventListener('pointerup', function (ev) {
+        if (pointer.id !== ev.pointerId) { pointer.id = null; return; }
+        ev.preventDefault();
+        clearTimeout(longPressTimer);
+        var p = norm(ev);
+        var held = Date.now() - pointer.downAt;
+        var isTap = pointer.moved < 0.008 && held < 620;
+
+        if (isTap) {
+            var now = Date.now();
+            var near = Math.abs(ev.clientX - lastTap.x) < 30 && Math.abs(ev.clientY - lastTap.y) < 30;
+            if (now - lastTap.t < 300 && near) {
+                // double tap = klik kiri dua kali (double click) di titik yang dipencet
+                lastTap.t = 0;
+                send({ cmd: 'click', button: 'left', double: true, x: p.x, y: p.y });
+                if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+            } else {
+                lastTap.t = now; lastTap.x = ev.clientX; lastTap.y = ev.clientY;
+                send({ cmd: 'click', button: 'left', x: p.x, y: p.y });
+            }
+        } else {
+            send({ cmd: 'move', x: p.x, y: p.y });
+        }
+        pointer.id = null;
+    }, { passive: false });
+
+    canvas.addEventListener('pointercancel', function () {
+        clearTimeout(longPressTimer);
+        pointer.id = null;
+    });
+
+    // Dua jari = zoom + geser tampilan (smooth, ngikutin titik tengah jari). Scroll PC pakai tombol ▲▼.
+    var pinch = { active: false, dist: 1, cx: 0, cy: 0, scale0: 1, fcx: 0, fcy: 0, lx: 0, ly: 0, lt: 0, vx: 0, vy: 0 };
+
+    function touchInfo(ev) {
+        var a = ev.touches[0], b = ev.touches[1];
+        var dx = a.clientX - b.clientX, dy = a.clientY - b.clientY;
+        return {
+            dist: Math.max(1, Math.sqrt(dx * dx + dy * dy)),
+            cx: (a.clientX + b.clientX) / 2,
+            cy: (a.clientY + b.clientY) / 2
+        };
+    }
+
+    var flingRaf = 0;
+    function cancelFling() {
+        if (flingRaf) { cancelAnimationFrame(flingRaf); flingRaf = 0; }
+    }
+    function fling(vx, vy) {
+        cancelFling();
+        if (Math.hypot(vx, vy) < 0.6) return;
+        function step() {
+            flingRaf = 0;
+            var px = view.x, py = view.y;
+            view.x += vx; view.y += vy;
+            vx *= 0.93; vy *= 0.93;
+            clampView();
+            if (Math.abs(view.x - px) < 0.05) vx = 0;
+            if (Math.abs(view.y - py) < 0.05) vy = 0;
+            applyView();
+            if (Math.hypot(vx, vy) > 0.35) flingRaf = requestAnimationFrame(step);
+        }
+        flingRaf = requestAnimationFrame(step);
+    }
+
+    canvas.addEventListener('touchstart', function (ev) {
+        if (ev.touches.length === 2) {
+            var t = touchInfo(ev);
+            var box = stageBox();
+            cancelFling();
+            pinch.active = true;
+            interacting = true;
+            pinch.dist = t.dist;
+            pinch.cx = t.cx; pinch.cy = t.cy;
+            pinch.scale0 = view.scale;
+            // koordinat konten (px bitmap) yang lagi persis di bawah titik tengah dua jari
+            pinch.fcx = (t.cx - box.left - view.x) / view.scale;
+            pinch.fcy = (t.cy - box.top - view.y) / view.scale;
+            pinch.lx = t.cx; pinch.ly = t.cy; pinch.lt = performance.now();
+            pinch.vx = 0; pinch.vy = 0;
+            pointer.id = null;
+            clearTimeout(longPressTimer);
+        }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', function (ev) {
+        if (!pinch.active || ev.touches.length !== 2) return;
+        ev.preventDefault();
+        var t = touchInfo(ev);
+        var box = stageBox();
+
+        // skala: ikut jarak antar jari, dikasih sedikit "karet" kalau dicubit di bawah 100%
+        var s = pinch.scale0 * (t.dist / pinch.dist);
+        if (s < 1) s = 1 - (1 - s) * 0.35;
+        view.scale = Math.max(0.7, Math.min(MAX_SCALE, s));
+
+        // geser: titik tengah jari jadi pegangan, jadi zoom + pan berasa nyambung
+        view.x = (t.cx - box.left) - pinch.fcx * view.scale;
+        view.y = (t.cy - box.top) - pinch.fcy * view.scale;
+        clampView();
+        applyView();
+
+        var now = performance.now();
+        var dt = Math.max(8, now - pinch.lt);
+        pinch.vx = (t.cx - pinch.lx) / dt * 16;
+        pinch.vy = (t.cy - pinch.ly) / dt * 16;
+        pinch.lx = t.cx; pinch.ly = t.cy; pinch.lt = now;
+    }, { passive: false });
+
+    canvas.addEventListener('touchend', function (ev) {
+        if (!pinch.active) return;
+        if (ev.touches.length >= 2) return;
+        pinch.active = false;
+        interacting = false;
+        if (view.scale < 1.02) {
+            resetView(); // balik pas layar, tetap pakai easing biar nggak nyentak
+        } else if (Math.hypot(pinch.vx, pinch.vy) > 0.6) {
+            fling(pinch.vx, pinch.vy);
+            scheduleHd();
+        } else {
+            clampView();
+            applyView();
+            scheduleHd();
+        }
+    }, { passive: true });
+
+    // Desktop: wheel = scroll
+    canvas.addEventListener('wheel', function (ev) {
+        ev.preventDefault();
+        var p = norm(ev);
+        send({ cmd: 'scroll', dy: Math.round(-ev.deltaY / 8), x: p.x, y: p.y });
+    }, { passive: false });
+
+    /* ---------------- KEYBOARD ---------------- */
+    var VK = {
+        ESC: 27, TAB: 9, ENTER: 13, BACKSPACE: 8, DELETE: 46,
+        UP: 38, DOWN: 40, LEFT: 37, RIGHT: 39,
+        HOME: 36, END: 35, PGUP: 33, PGDN: 34,
+        WIN: 91, SPACE: 32, CAPS: 20, PRTSC: 44
+    };
+
+    var keyDefs = [
+        ['Esc', { cmd: 'key', vk: VK.ESC }],
+        ['Tab', { cmd: 'key', vk: VK.TAB }],
+        ['Win', { cmd: 'key', vk: VK.WIN }],
+        ['↑', { cmd: 'key', vk: VK.UP }],
+        ['↓', { cmd: 'key', vk: VK.DOWN }],
+        ['←', { cmd: 'key', vk: VK.LEFT }],
+        ['→', { cmd: 'key', vk: VK.RIGHT }],
+        ['Ctrl+C', { cmd: 'hotkey', vks: [17, 67] }],
+        ['Ctrl+V', { cmd: 'hotkey', vks: [17, 86] }],
+        ['Ctrl+A', { cmd: 'hotkey', vks: [17, 65] }],
+        ['Ctrl+Z', { cmd: 'hotkey', vks: [17, 90] }],
+        ['Alt+Tab', { cmd: 'hotkey', vks: [18, 9] }],
+        ['Alt+F4', { cmd: 'hotkey', vks: [18, 115] }],
+        ['Ctrl+Shift+Esc', { cmd: 'hotkey', vks: [17, 16, 27] }],
+        ['Win+D', { cmd: 'hotkey', vks: [91, 68] }],
+        ['Win+L', { cmd: 'hotkey', vks: [91, 76] }],
+        ['PrtSc', { cmd: 'key', vk: VK.PRTSC }]
+    ];
+
+    var keyRow = document.getElementById('keyRow');
+    keyDefs.forEach(function (def) {
+        var b = document.createElement('button');
+        b.className = 'kbtn' + (def[0].indexOf('+') >= 0 ? ' mono' : '');
+        b.type = 'button';
+        b.textContent = def[0];
+        b.onclick = function () { send(def[1]); };
+        keyRow.appendChild(b);
+    });
+
+    var typeField = document.getElementById('typeField');
+    var lastValue = '';
+
+    function flushText() {
+        var v = typeField.value;
+        if (v === lastValue) return;
+        if (v.length > lastValue.length && v.indexOf(lastValue) === 0) {
+            var added = v.slice(lastValue.length);
+            send({ cmd: 'text', text: added });
+        } else {
+            // fallback: hapus semua lalu ketik ulang
+            for (var i = 0; i < lastValue.length; i++) send({ cmd: 'key', vk: VK.BACKSPACE });
+            if (v) send({ cmd: 'text', text: v });
+        }
+        lastValue = v;
+    }
+
+    // saat keyboard muncul, sembunyikan baris keys biar canvas tetap lega
+    var keysWasCollapsed = false;
+    typeField.addEventListener('focus', function () {
+        keysWasCollapsed = toolbar.classList.contains('collapsed');
+        toolbar.classList.add('collapsed');
+        btnKeys.classList.remove('on');
+        fitViewportSoon();
+    });
+    typeField.addEventListener('blur', function () {
+        if (!keysWasCollapsed) {
+            toolbar.classList.remove('collapsed');
+            btnKeys.classList.add('on');
+        }
+        fitViewportSoon();
+    });
+
+    typeField.addEventListener('input', flushText);
+    typeField.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+            ev.preventDefault();
+            flushText();
+            send({ cmd: 'key', vk: VK.ENTER });
+            setTimeout(function () { typeField.value = ''; lastValue = ''; }, 60);
+        }
+    });
+
+    document.getElementById('btnEnter').onclick = function () { send({ cmd: 'key', vk: VK.ENTER }); };
+    document.getElementById('btnBack').onclick = function () { send({ cmd: 'key', vk: VK.BACKSPACE }); };
+    document.getElementById('btnUp').onclick = function () { send({ cmd: 'scroll', dy: 5 }); };
+    document.getElementById('btnDown').onclick = function () { send({ cmd: 'scroll', dy: -5 }); };
+    document.getElementById('btnZoom').onclick = function () {
+        if (view.scale > 1.02) {
+            resetView();
+        } else {
+            var box = stageBox();
+            zoomTo(2, box.left + box.width / 2, box.top + box.height / 2);
+        }
+    };
+
+    // Tombol klik kanan & double klik di posisi kursor terakhir
+    var lastCursor = { x: 0.5, y: 0.5 };
+    function rememberCursor(p) { lastCursor.x = p.x; lastCursor.y = p.y; }
+
+    document.getElementById('btnRight').onclick = function () {
+        send({ cmd: 'click', button: 'right', x: lastCursor.x, y: lastCursor.y });
+        if (navigator.vibrate) navigator.vibrate(35);
+    };
+    document.getElementById('btnDbl').onclick = function () {
+        send({ cmd: 'click', button: 'left', double: true, x: lastCursor.x, y: lastCursor.y });
+        if (navigator.vibrate) navigator.vibrate([15, 40, 15]);
+    };
+
+    /* ---------------- MODE TAMPILAN (FIT / FILL / AUTO) ---------------- */
+    var btnFill = document.getElementById('btnFill');
+    if (btnFill) {
+        btnFill.onclick = function () {
+            fitMode = fitMode === 'auto' ? 'fill' : (fitMode === 'fill' ? 'fit' : 'auto');
+            localStorage.setItem('jambrong_remote_fitmode', fitMode);
+            layoutCanvas();
+            resetView();
+            updateFillBtn();
+        };
+    }
+    updateFillBtn();
+
+    /* ---------------- TOOLBAR TOGGLE ---------------- */
+    var toolbar = document.getElementById('toolbar');
+    var btnKeys = document.getElementById('btnKeys');
+    btnKeys.classList.add('on');
+    btnKeys.onclick = function () {
+        toolbar.classList.toggle('collapsed');
+        btnKeys.classList.toggle('on', !toolbar.classList.contains('collapsed'));
+        fitViewportSoon();
+    };
+
+    /* ---------------- SETTINGS ---------------- */
+    var sheet = document.getElementById('sheet');
+    document.getElementById('btnSettings').onclick = function () { sheet.classList.add('open'); };
+    document.getElementById('sheetClose').onclick = function () { sheet.classList.remove('open'); };
+    sheet.addEventListener('click', function (ev) { if (ev.target === sheet) sheet.classList.remove('open'); });
+
+    function bindRange(id, labelId, key, fmt, transform) {
+        var el = document.getElementById(id);
+        var label = document.getElementById(labelId);
+        function apply() {
+            var raw = Number(el.value);
+            var val = transform ? transform(raw) : raw;
+            cfg[key] = val;
+            label.textContent = fmt(raw, val);
+            send({ cmd: 'config', fps: cfg.fps, quality: cfg.quality, scale: cfg.scale, monitor: cfg.monitor });
+        }
+        el.addEventListener('input', apply);
+        // init label
+        label.textContent = fmt(Number(el.value), transform ? transform(Number(el.value)) : Number(el.value));
+    }
+
+    bindRange('rFps', 'vFps', 'fps', function (r) { return r + ' fps'; });
+    bindRange('rQ', 'vQ', 'quality', function (r) { return String(r); });
+    bindRange('rScale', 'vScale', 'scale', function (r) { return r + '%'; }, function (r) { return r / 100; });
+    bindRange('rMon', 'vMon', 'monitor', function (r) { return String(r); });
+
+    // kalau resolusi diatur manual, auto HD jangan mukul balik
+    document.getElementById('rScale').addEventListener('input', function () { hdOn = false; });
+
+    var btnAutoHD = document.getElementById('btnAutoHD');
+    function paintAutoHDLabel() {
+        if (btnAutoHD) btnAutoHD.textContent = 'Auto HD saat zoom: ' + (autoHD ? 'ON' : 'OFF');
+    }
+    paintAutoHDLabel();
+    if (btnAutoHD) btnAutoHD.onclick = function () {
+        autoHD = !autoHD;
+        localStorage.setItem('jambrong_remote_autohd', autoHD ? '1' : '0');
+        paintAutoHDLabel();
+        if (!autoHD && hdOn) {
+            hdOn = false;
+            send({ cmd: 'config', fps: cfg.fps, quality: cfg.quality, scale: hdPrevScale, monitor: cfg.monitor });
+        }
+    };
+
+    document.getElementById('btnReconnect').onclick = function () {
+        send({ cmd: 'reconnect' });
+        sheet.classList.remove('open');
+        phText.textContent = 'Merestart agent remote...';
+        placeholder.classList.remove('hidden');
+        setTimeout(connect, 1200);
+    };
+
+    /* ---------------- BOOT ---------------- */
+    if (authToken) {
+        // Verifikasi token yang tersimpan
+        fetch('/api/remote/status', { headers: { 'x-jambrong-token': authToken } })
+            .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+            .then(unlock)
+            .catch(function () {
+                localStorage.removeItem(TOKEN_KEY);
+                authToken = '';
+            });
+    }
+})();
+</script>
+</body>
+</html>

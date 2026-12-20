@@ -1,0 +1,28 @@
+# Dependencies & runtime
+node_modules/
+__pycache__/
+*.pyc
+
+# Secrets & local config
+.env
+.env.local
+.env.*.local
+
+# Personal databases, logs, & session state
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.log
+auth_info_baileys/
+uploads/
+wa_media/
+data/
+last_tunnel_url.txt
+*_conversation_id.txt
+opencode_session*.txt
+*.mp3
+*.wav
+*.jpg
+*.png
+!public/icon.png

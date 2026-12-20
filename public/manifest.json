@@ -1,0 +1,24 @@
+{
+  "name": "Jambrong AI Co-Pilot",
+  "short_name": "Jambrong",
+  "description": "Personal AI Partner & Senior Co-Pilot for Fachry Nugroho",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#050b14",
+  "theme_color": "#00f3ff",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

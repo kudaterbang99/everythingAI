@@ -1,0 +1,32 @@
+{
+  "name": "everything-ai",
+  "version": "1.0.0",
+  "description": "On-demand AI co-pilot that turns your PC into a pocket-controlled home server (PWA + Live Voice + Screen/Cursor Control + SQLite FTS5) — start or kill anytime in 1 click.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check aiEngine.js && node --check deskdive_bridge.js && node --check youtube_helper.js && node --check live_voice.js && node --check memory_db.js"
+  },
+  "keywords": [
+    "ai-agent",
+    "pwa",
+    "mcp",
+    "deskdive",
+    "voice-assistant",
+    "sqlite-fts5",
+    "desktop-automation"
+  ],
+  "license": "MIT",
+  "type": "commonjs",
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.1.0",
+    "express": "^5.3.0",
+    "imapflow": "^2.15.0",
+    "mailparser": "^3.15.5",
+    "nodemailer": "^10.6.7",
+    "pino": "^10.4.0",
+    "puppeteer-core": "^25.18.1",
+    "qrcode-terminal": "^0.12.0",
+    "ws": "^8.23.0"
+  }
+}
