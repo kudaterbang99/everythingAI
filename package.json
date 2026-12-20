@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node --check server.js && node --check aiEngine.js && node --check deskdive_bridge.js && node --check youtube_helper.js && node --check live_voice.js && node --check memory_db.js"
+    "setup": "node setup.js",
+    "check": "node --check server.js && node --check aiEngine.js && node --check deskdive_bridge.js && node --check youtube_helper.js && node --check live_voice.js && node --check memory_db.js && node --check setup.js"
   },
   "keywords": [
     "ai-agent",

@@ -1,8 +1,28 @@
 # Everything AI
 
+[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20(partial)-0078D6)](#platform-support)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#license)
+
 **On-demand AI co-pilot that turns your PC into a pocket-controlled home server (PWA + Live Voice + Screen/Cursor Control + SQLite FTS5) — start or kill anytime in 1 click.**
 
-> **Note:** This repository is a clean, standalone open-source extraction. Never commit your `.env`, SQLite databases (`*.db`), or `auth_info_baileys/` session folders.
+> **No VPS. No port forwarding. No 24/7 fan noise.** Launch with `start.bat` when you need it, shut everything down cleanly with `stop.bat` when you want to game.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Phone["📱 Phone PWA / Live Voice"] <-->|WebSocket + HTTPS| Tunnel["☁️ Cloudflare Quick Tunnel"]
+    Tunnel <-->|localhost:3333| Server["⚡ Everything AI (Node.js)"]
+    Server --> AI["🧠 BYOK LLM (OpenAI / Ollama / ZephRouter / agy CLI)"]
+    Server --> Voice["🎙️ Gemini Live Audio (/ws-live) & edge-tts"]
+    Server --> DeskDive["🖱️ DeskDive MCP (Screen Vision + OS Cursor)"]
+    Server --> Memory["🕰️ SQLite + FTS5 Time-Machine"]
+    Server --> Extras["🔌 Optional: WhatsApp (Baileys) · Gmail · YouTube Upload"]
+```
 
 ---
 
@@ -39,12 +59,11 @@
 ## Quick Start
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/everything-ai.git
-cd everything-ai
+git clone https://github.com/kudaterbang99/everythingAI.git
+cd everythingAI
 npm install
-cp .env.example .env
-# Edit .env with your API keys, PIN, and optional integrations
-npm start
+npm run setup   # Interactive .env wizard (or: cp .env.example .env)
+npm start       # Or double-click start.bat on Windows
 ```
 
 ### 1-Click Start & Stop (Windows)
